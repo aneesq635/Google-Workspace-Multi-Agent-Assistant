@@ -1,0 +1,35 @@
+# Virtual Environment
+venv/
+.venv/
+env/
+
+# Environment Variables & Secrets (Crucial!)
+.env
+*.env
+!.env.example
+credentials.json
+google_token.json
+*token*.json
+*secret*.json
+
+# Python Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Testing & Benchmarking Caches
+.pytest_cache/
+.benchmarks/
+.coverage
+htmlcov/
+
+# Google ADK (Agent Development Kit) Local Runtime
+.adk/
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
