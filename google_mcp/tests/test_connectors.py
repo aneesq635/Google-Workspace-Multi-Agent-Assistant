@@ -12,6 +12,7 @@ from shared.google_client import _get_google_client, TOKEN_FILE, CREDS_FILE
 from connectors.gmail_server import mcp as gmail_mcp
 from connectors.calendar_server import mcp as calendar_mcp
 from connectors.drive_server import mcp as drive_mcp
+from connectors.notion_server import mcp as notion_mcp
 
 
 class TestToolRegistrations(unittest.TestCase):
@@ -29,6 +30,9 @@ class TestToolRegistrations(unittest.TestCase):
 
             drive_res = loop.run_until_complete(drive_mcp._tool_manager.get_tools())
             self.drive_tools = list(drive_res.keys()) if isinstance(drive_res, dict) else [getattr(t, 'name', str(t)) for t in drive_res]
+
+            notion_res = loop.run_until_complete(notion_mcp._tool_manager.get_tools())
+            self.notion_tools = list(notion_res.keys()) if isinstance(notion_res, dict) else [getattr(t, 'name', str(t)) for t in notion_res]
         finally:
             loop.close()
 
@@ -90,6 +94,26 @@ class TestToolRegistrations(unittest.TestCase):
             self.assertIn(tool_name, self.drive_tools, f"Missing Drive/Docs tool: {tool_name}")
         self.assertEqual(len(self.drive_tools), 17, f"Expected 17 Drive tools, found {len(self.drive_tools)}")
 
+    def test_notion_tools_count_and_names(self):
+        expected_notion = {
+            "get_notion_databases",
+            "get_notion_data",
+            "get_notion_page_data",
+            "search_notion_pages",
+            "update_notion_page",
+            "append_notion_page_content",
+            "get_notion_comments",
+            "create_notion_comment",
+            "archive_notion_page",
+            "get_notion_users",
+            "create_notion_database",
+            "create_notion_page_in_database",
+            "add_notion_database_property",
+        }
+        for tool_name in expected_notion:
+            self.assertIn(tool_name, self.notion_tools, f"Missing Notion tool: {tool_name}")
+        self.assertEqual(len(self.notion_tools), 13, f"Expected 13 Notion tools, found {len(self.notion_tools)}")
+
 
 class TestCodebasePortability(unittest.TestCase):
     """Verify no hardcoded paths exist in functional code and dependencies are clean"""
@@ -111,8 +135,8 @@ class TestCodebasePortability(unittest.TestCase):
                                     f"Found hardcoded path '{forbidden}' in {full_path}"
                                 )
 
-    def test_no_slack_or_notion_imports(self):
-        forbidden_imports = ["slack_sdk", "notion"]
+    def test_no_slack_imports(self):
+        forbidden_imports = ["slack_sdk"]
         for sub in ["connectors", "shared"]:
             target_dir = os.path.join(BASE_DIR, sub)
             for root, dirs, files in os.walk(target_dir):

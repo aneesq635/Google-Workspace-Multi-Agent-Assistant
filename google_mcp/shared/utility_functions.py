@@ -1,6 +1,8 @@
 import os
+import sys
 import base64
 import email
+import requests
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from io import BytesIO, StringIO
@@ -544,3 +546,265 @@ def _get_default_content(file_type: str, name: str) -> str:
         "markdown": f"# {name}\n\nThis is a new Markdown file.\n"
     }
     return default_contents.get(file_type, f"# {name}\n\nThis is a new {file_type} file.")
+
+
+def extract_title_from_properties(properties: Dict) -> str:
+    """Extract title from page properties"""
+    for prop_name, prop_data in properties.items():
+        if prop_data.get("type") == "title":
+            title_array = prop_data.get("title", [])
+            if title_array:
+                return title_array[0].get("plain_text", "Untitled")
+    return "Untitled"
+
+
+def extract_text_from_blocks(blocks: List) -> str:
+    """Extract plain text from Notion blocks"""
+    formatted_lines = []
+
+    for block in blocks:
+        block_type = block.get("type")
+        block_data = block.get(block_type, {})
+
+        text_elements = block_data.get("rich_text") or block_data.get("text") or []
+        text = "".join([t.get("plain_text", "") for t in text_elements])
+
+        if block_type == "heading_1":
+            line = f"# {text}"
+        elif block_type == "heading_2":
+            line = f"## {text}"
+        elif block_type == "heading_3":
+            line = f"### {text}"
+        elif block_type == "paragraph":
+            line = text
+        elif block_type == "bulleted_list_item":
+            line = f"- {text}"
+        elif block_type == "numbered_list_item":
+            line = f"1. {text}"
+        elif block_type == "quote":
+            line = f"> {text}"
+        elif block_type == "to_do":
+            checked = "☑" if block_data.get("checked", False) else "☐"
+            line = f"{checked} {text}"
+        elif block_type == "code":
+            language = block_data.get("language", "")
+            line = f"```{language}\n{text}\n```"
+        elif block_type == "divider":
+            line = "---"
+        else:
+            continue
+
+        if line:
+            formatted_lines.append(line)
+
+    return "\n\n".join(formatted_lines)
+
+
+def format_properties(properties: Dict) -> Dict:
+    """Format properties for better readability"""
+    formatted = {}
+
+    for prop_name, prop_data in properties.items():
+        prop_type = prop_data.get("type")
+
+        if prop_type == "title":
+            formatted[prop_name] = extract_title_from_properties({prop_name: prop_data})
+        elif prop_type == "rich_text":
+            rich_text = prop_data.get("rich_text", [])
+            formatted[prop_name] = "".join([t.get("plain_text", "") for t in rich_text])
+        elif prop_type == "select":
+            select_data = prop_data.get("select")
+            formatted[prop_name] = select_data.get("name") if select_data else None
+        elif prop_type == "multi_select":
+            multi_select = prop_data.get("multi_select", [])
+            formatted[prop_name] = [item.get("name") for item in multi_select]
+        elif prop_type == "date":
+            date_data = prop_data.get("date")
+            formatted[prop_name] = date_data.get("start") if date_data else None
+        elif prop_type == "checkbox":
+            formatted[prop_name] = prop_data.get("checkbox", False)
+        elif prop_type == "number":
+            formatted[prop_name] = prop_data.get("number")
+        elif prop_type == "url":
+            formatted[prop_name] = prop_data.get("url")
+        elif prop_type == "email":
+            formatted[prop_name] = prop_data.get("email")
+        elif prop_type == "phone_number":
+            formatted[prop_name] = prop_data.get("phone_number")
+        else:
+            formatted[prop_name] = prop_data
+
+    return formatted
+
+
+def is_notion_id(identifier: str) -> bool:
+    """Check if string looks like a Notion ID (UUID format)"""
+    if not identifier:
+        return False
+    clean_id = identifier.replace("-", "")
+    return len(clean_id) == 32 and all(c in "0123456789abcdefABCDEF" for c in clean_id)
+
+
+def resolve_page_id(page_identifier: str, headers: dict) -> Dict[str, Any]:
+    """Resolve page name to ID, or validate existing ID"""
+    if is_notion_id(page_identifier):
+        try:
+            url = f"https://api.notion.com/v1/pages/{page_identifier}"
+            response = requests.get(url, headers=headers)
+            if response.status_code == 200:
+                return {"success": True, "id": page_identifier, "data": response.json()}
+            return {"success": False, "error": f"Page with ID '{page_identifier}' not found"}
+        except Exception as e:
+            return {"success": False, "error": f"Error validating page ID: {str(e)}"}
+    else:
+        try:
+            search_url = "https://api.notion.com/v1/search"
+            payload = {
+                "query": page_identifier,
+                "filter": {"value": "page", "property": "object"},
+            }
+            response = requests.post(search_url, headers=headers, json=payload)
+            response.raise_for_status()
+            results = response.json().get("results", [])
+
+            for page in results:
+                page_title = extract_title_from_properties(page.get("properties", {}))
+                if page_title.lower() == page_identifier.lower():
+                    return {"success": True, "id": page["id"], "data": page}
+
+            suggestions = [extract_title_from_properties(p.get("properties", {})) for p in results[:5]]
+            return {
+                "success": False,
+                "error": f"No page found with name '{page_identifier}'. Similar pages: {', '.join(suggestions)}",
+            }
+        except Exception as e:
+            return {"success": False, "error": f"Error searching for page: {str(e)}"}
+
+
+def resolve_database_id(db_identifier: str, headers: dict) -> Dict[str, Any]:
+    """Resolve database name to ID, or validate existing ID"""
+    if is_notion_id(db_identifier):
+        try:
+            url = f"https://api.notion.com/v1/databases/{db_identifier}"
+            response = requests.get(url, headers=headers)
+            if response.status_code == 200:
+                return {"success": True, "id": db_identifier, "data": response.json()}
+            return {"success": False, "error": f"Database with ID '{db_identifier}' not found"}
+        except Exception as e:
+            return {"success": False, "error": f"Error validating database ID: {str(e)}"}
+    else:
+        try:
+            search_url = "https://api.notion.com/v1/search"
+            payload = {
+                "query": db_identifier,
+                "filter": {"value": "database", "property": "object"},
+            }
+            response = requests.post(search_url, headers=headers, json=payload)
+            response.raise_for_status()
+            results = response.json().get("results", [])
+
+            for db in results:
+                db_title = db.get("title", [{}])[0].get("plain_text", "Untitled") if db.get("title") else "Untitled"
+                if db_title.lower() == db_identifier.lower():
+                    return {"success": True, "id": db["id"], "data": db}
+
+            suggestions = []
+            for db in results[:5]:
+                title = db.get("title", [{}])[0].get("plain_text", "Untitled") if db.get("title") else "Untitled"
+                suggestions.append(title)
+            return {
+                "success": False,
+                "error": f"No database found with name '{db_identifier}'. Similar databases: {', '.join(suggestions)}",
+            }
+        except Exception as e:
+            return {"success": False, "error": f"Error searching for database: {str(e)}"}
+
+
+def format_property_for_update(prop_name: str, prop_value: Any, db_properties: Dict) -> Optional[Dict]:
+    """Format a property value based on its type in the database"""
+    if prop_name not in db_properties:
+        print(f"Property '{prop_name}' not found in database schema", file=sys.stderr)
+        return None
+
+    prop_type = db_properties[prop_name].get("type")
+    print(f"Formatting {prop_name} ({prop_type}) with value: {prop_value}", file=sys.stderr)
+
+    if prop_type == "status":
+        if isinstance(prop_value, dict) and "name" in prop_value:
+            return {"status": prop_value}
+        return {"status": {"name": str(prop_value)}}
+    elif prop_type == "select":
+        return {"select": {"name": str(prop_value)} if prop_value else None}
+    elif prop_type == "multi_select":
+        if isinstance(prop_value, list):
+            return {"multi_select": [{"name": str(val)} for val in prop_value]}
+        return {"multi_select": [{"name": str(prop_value)}]}
+    elif prop_type == "checkbox":
+        return {"checkbox": bool(prop_value)}
+    elif prop_type == "number":
+        return {"number": float(prop_value) if prop_value is not None else None}
+    elif prop_type == "rich_text":
+        return {"rich_text": [{"text": {"content": str(prop_value)}}]}
+    elif prop_type == "date":
+        if isinstance(prop_value, dict):
+            return {"date": prop_value}
+        return {"date": {"start": prop_value} if prop_value else None}
+    elif prop_type == "url":
+        return {"url": str(prop_value) if prop_value else None}
+    elif prop_type == "email":
+        return {"email": str(prop_value) if prop_value else None}
+    elif prop_type == "phone_number":
+        return {"phone_number": str(prop_value) if prop_value else None}
+    else:
+        return None
+
+
+def guess_property_format(prop_value: Any) -> Dict:
+    """Guess the property format when we can't determine the type"""
+    if isinstance(prop_value, bool):
+        return {"checkbox": prop_value}
+    elif isinstance(prop_value, (int, float)):
+        return {"number": prop_value}
+    elif isinstance(prop_value, str):
+        return {"rich_text": [{"text": {"content": prop_value}}]}
+    elif isinstance(prop_value, list):
+        return {"multi_select": [{"name": str(val)} for val in prop_value]}
+    else:
+        return {"rich_text": [{"text": {"content": str(prop_value)}}]}
+
+
+def transform_openai_to_notion_blocks(openai_content: str) -> List[Dict[str, Any]]:
+    """Transform OpenAI realtime API content format to Notion blocks format"""
+    try:
+        content_data = json.loads(openai_content)
+        notion_blocks = []
+
+        for block in content_data:
+            if block.get("type") == "paragraph":
+                rich_text = []
+
+                for text_item in block.get("text", []):
+                    if text_item.get("type") == "text":
+                        rich_text.append({
+                            "type": "text",
+                            "text": {
+                                "content": text_item.get("content", "")
+                            }
+                        })
+
+                notion_block = {
+                    "type": "paragraph",
+                    "paragraph": {
+                        "rich_text": rich_text
+                    }
+                }
+                notion_blocks.append(notion_block)
+
+        return notion_blocks
+
+    except json.JSONDecodeError as e:
+        print(f"Error parsing OpenAI content: {e}", file=sys.stderr)
+        return []
+    except Exception as e:
+        print(f"Error transforming content: {e}", file=sys.stderr)
+        return []

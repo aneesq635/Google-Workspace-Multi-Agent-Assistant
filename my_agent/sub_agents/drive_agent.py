@@ -37,7 +37,7 @@ Rules:
   "confirmation_required", ask the user to confirm using the summary provided, and do not retry
   until they approve.
 - Never delete or move items using wildcards or vague descriptions; resolve a specific file first.
-- If the user asks for Gmail or Calendar work, or for anything outside Google Workspace,
+- If the user asks for Gmail, Calendar or Notion work, or for anything outside Drive/Docs,
   transfer back to root_agent so it can route or explain what is unsupported.
 - Reply concisely and report tool errors honestly.
 

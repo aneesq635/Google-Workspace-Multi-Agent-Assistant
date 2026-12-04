@@ -13,6 +13,7 @@ from my_agent.config import GOOGLE_MCP_DIR
 GMAIL_MODULE = "connectors.gmail_server"
 CALENDAR_MODULE = "connectors.calendar_server"
 DRIVE_MODULE = "connectors.drive_server"
+NOTION_MODULE = "connectors.notion_server"
 
 MCP_TIMEOUT_SECONDS: float = 60.0
 
@@ -40,5 +41,6 @@ __all__ = [
     "CALENDAR_MODULE",
     "DRIVE_MODULE",
     "GMAIL_MODULE",
+    "NOTION_MODULE",
     "build_mcp_toolset",
 ]

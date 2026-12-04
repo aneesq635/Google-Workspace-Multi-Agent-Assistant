@@ -37,9 +37,11 @@ EXPECTED_STATE_DEFAULTS: dict[str, Any] = {
     "memory:last_event": None,
     "memory:last_doc": None,
     "memory:last_drive_file": None,
+    "memory:last_notion_page": None,
     "gmail_last_output": "",
     "calendar_last_output": "",
     "drive_last_output": "",
+    "notion_last_output": "",
     "pending_confirmation": None,
     "confirmed_action": None,
     "guardrail:blocked_model_calls": 0,
@@ -92,10 +94,10 @@ class TestConfig:
 class TestStateSchema:
     """Contract tests for my_agent.session.state_schema."""
 
-    def test_build_default_state_has_all_21_keys_and_defaults(self) -> None:
+    def test_build_default_state_has_all_23_keys_and_defaults(self) -> None:
         state = build_default_state()
-        assert len(STATE_KEYS) == 21
-        assert len(state) == 21
+        assert len(STATE_KEYS) == 23
+        assert len(state) == 23
         assert tuple(state.keys()) == STATE_KEYS
         assert state == EXPECTED_STATE_DEFAULTS
 
@@ -130,7 +132,7 @@ class TestStateSchema:
         assert state["user:display_name"] == "Alice"
         assert state["app:blocked_email_domains"] == ["blocked.example"]
         assert state["app:max_results_limit"] == 25
-        assert len(state) == 21
+        assert len(state) == 23
 
     def test_ensure_session_state_on_dict_preserves_falsy_values(self) -> None:
         existing: dict[str, Any] = {
@@ -198,7 +200,7 @@ class TestStateSchema:
             assert preserved_key not in raw_delta
 
         # Missing keys were populated into both _value and _delta.
-        assert len(raw_delta) == 21 - len(preserved_keys)
+        assert len(raw_delta) == 23 - len(preserved_keys)
         assert adk_state.to_dict()["user:display_name"] == "User"
 
         # Mutating an initialized list triggers ADK nested-write delta tracking.
@@ -235,7 +237,7 @@ class TestSessionManager:
         assert session.id == "sess-1"
         assert session.app_name == config.APP_NAME
         assert session.user_id == "user-1"
-        assert len(session.state) == 21
+        assert len(session.state) == 23
         assert session.state["user:display_name"] == "Bob"
         assert session.state["app:max_results_limit"] == 20
         assert session.state["user:timezone"] == "UTC"
@@ -247,7 +249,7 @@ class TestSessionManager:
         manager = SessionManager()
         session = await manager.create_session(user_id="user-1")
         assert session.id
-        assert len(session.state) == 21
+        assert len(session.state) == 23
 
         with pytest.raises(AlreadyExistsError):
             await manager.create_session(user_id="user-1", session_id=session.id)
@@ -273,7 +275,7 @@ class TestSessionManager:
         assert sess2.state["user:timezone"] == "America/Los_Angeles"
         assert sess2.state["user:display_name"] == "Alice"
         assert sess2.state["app:blocked_email_domains"] == ["spam.example"]
-        assert len(sess2.state) == 21
+        assert len(sess2.state) == 23
 
         # Explicit overrides on a subsequent session still take precedence.
         sess3 = await manager.create_session(
@@ -321,7 +323,7 @@ class TestSessionManager:
         ext_session = await manager.get_session(user_id="user-2", session_id="ext-1")
         assert ext_session is not None
         assert ext_session.state["user:timezone"] == "Asia/Tokyo"
-        assert len(ext_session.state) == 21
+        assert len(ext_session.state) == 23
 
     @pytest.mark.asyncio
     async def test_get_session_missing_and_validation_errors(self) -> None:
@@ -381,7 +383,7 @@ class TestSessionManager:
         assert service.raced is True
         assert session.id == "race-1"
         assert session.state["user:display_name"] == "Winner"
-        assert len(session.state) == 21
+        assert len(session.state) == 23
 
     @pytest.mark.asyncio
     async def test_sessions_have_isolated_mutable_containers(self) -> None:

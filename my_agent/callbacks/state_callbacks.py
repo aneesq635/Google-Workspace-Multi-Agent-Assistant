@@ -369,6 +369,79 @@ def _extract_drive_memory(tool_name: str, payload: dict[str, Any]) -> dict[str, 
     return None
 
 
+def _extract_notion_memory(tool_name: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    if tool_name == "get_notion_page_data":
+        data = payload.get("data")
+        if isinstance(data, dict) and isinstance(data.get("page"), dict):
+            page = data["page"]
+            return _compact_record(
+                {
+                    "tool": tool_name,
+                    "id": page.get("id"),
+                    "title": page.get("title"),
+                    "url": page.get("url"),
+                    "archived": page.get("archived"),
+                }
+            )
+        return None
+
+    if tool_name in {"update_notion_page", "archive_notion_page", "create_notion_page_in_database"}:
+        page = payload.get("page")
+        if not isinstance(page, dict):
+            return None
+        record: dict[str, Any] = {
+            "tool": tool_name,
+            "id": page.get("id"),
+            "title": page.get("title"),
+            "url": page.get("url"),
+            "archived": page.get("archived"),
+        }
+        return _compact_record(record)
+
+    if tool_name == "create_notion_database":
+        db = payload.get("database")
+        if not isinstance(db, dict):
+            return None
+        return _compact_record(
+            {
+                "tool": tool_name,
+                "id": db.get("id"),
+                "title": db.get("title"),
+                "url": db.get("url"),
+                "type": "database",
+            }
+        )
+
+    if tool_name == "search_notion_pages":
+        results = payload.get("results")
+        if isinstance(results, list) and results and isinstance(results[0], dict):
+            first = results[0]
+            return _compact_record(
+                {
+                    "tool": tool_name,
+                    "id": first.get("id"),
+                    "title": first.get("title"),
+                    "url": first.get("url"),
+                    "type": first.get("type"),
+                }
+            )
+        return None
+
+    if tool_name == "get_notion_data":
+        if payload.get("database_id"):
+            return _compact_record(
+                {
+                    "tool": tool_name,
+                    "database_id": payload.get("database_id"),
+                    "database_identifier": payload.get("database_identifier"),
+                    "type": "database",
+                }
+            )
+        return None
+
+    return None
+
+
 def after_tool_state_updater(
     tool: BaseTool,
     args: dict[str, Any],
@@ -404,6 +477,11 @@ def after_tool_state_updater(
     drive_mem = _extract_drive_memory(tool.name, payload)
     if drive_mem:
         state["memory:last_drive_file"] = drive_mem
+        return None
+
+    notion_mem = _extract_notion_memory(tool.name, payload)
+    if notion_mem:
+        state["memory:last_notion_page"] = notion_mem
         return None
 
     return None
